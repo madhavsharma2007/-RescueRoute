@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { User } from "firebase/auth";
 import {
   MapContainer,
   CircleMarker,
@@ -9,7 +10,9 @@ import {
   useMap,
 } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import Login from "@/components/Login";
 import { LiquidMetalButton } from "@/components/ui/liquid-metal-button";
+import { clearSession, onSession } from "@/lib/auth";
 import {
   availableMatches,
   createInitialData,
@@ -40,6 +43,11 @@ import "./App.css";
 
 type PageId = "find" | "order" | "map" | "orders" | "post" | "impact";
 type Notice = { kind: "success" | "error" | "info"; message: string };
+type DashboardProps = {
+  user: User;
+  onLogout: () => Promise<void>;
+};
+
 const PAGES: Array<{ id: PageId; label: string; icon: string }> = [
   { id: "find", label: "Find Food", icon: "🥗" },
   { id: "order", label: "Order", icon: "📦" },
@@ -161,7 +169,7 @@ function downloadDeliveredOrders(orders: RescueOrder[]) {
   URL.revokeObjectURL(url);
 }
 
-function App() {
+function Dashboard({ user, onLogout }: DashboardProps) {
   const [data, setData] = useState<RescueData>(readSavedData);
   const [page, setPage] = useState<PageId>("find");
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -228,6 +236,20 @@ function App() {
     .reduce((sum, order) => sum + order.quantity, 0);
 
   const notify = (kind: Notice["kind"], message: string) => setNotice({ kind, message });
+
+  const handleLogout = async () => {
+    try {
+      await onLogout();
+    } catch (error) {
+      console.error("Could not sign out of RescueRoute.", error);
+      notify(
+        "error",
+        error instanceof Error
+          ? `Could not log out: ${error.message}`
+          : "Could not log out. Please try again.",
+      );
+    }
+  };
 
   const orderListing = (listingId: string, quantity: number, volunteerId?: string) => {
     const result = createOrder(data, listingId, quantity, volunteerId);
@@ -539,6 +561,13 @@ function App() {
           <span className="live-dot" />
           <span>{NGO.name}</span>
         </div>
+        <div
+          className="ngo-chip"
+          title={user.email ?? undefined}
+          style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+        >
+          <span>{user.displayName || user.email || "Signed in"}</span>
+        </div>
         <div className="sidebar-metrics">
           <div><span>Available listings</span><strong>{available.length}</strong></div>
           <div><span>Free volunteers</span><strong>{data.volunteers.filter((volunteer) => volunteer.status === "Free").length}</strong></div>
@@ -555,6 +584,12 @@ function App() {
         <div className="sidebar-actions">
           <LiquidMetalButton label="Simulate new donation" onClick={simulateNewDonation} />
           <LiquidMetalButton label="Reset demo data" onClick={resetDemo} />
+          <LiquidMetalButton
+            label="Log out"
+            onClick={() => {
+              void handleLogout();
+            }}
+          />
         </div>
         <section className="how-it-works">
           <h3>How it works</h3>
@@ -1134,6 +1169,47 @@ function FitMapToMarkers({ points }: { points: Array<[number, number]> }) {
     map.fitBounds(points, { padding: [40, 40], maxZoom: 11 });
   }, [map, points]);
   return null;
+}
+
+function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(
+    () =>
+      onSession((sessionUser) => {
+        setUser(sessionUser);
+        setIsLoading(false);
+      }),
+    [],
+  );
+
+  if (isLoading) {
+    return (
+      <main
+        style={{
+          position: "fixed",
+          inset: 0,
+          display: "grid",
+          placeItems: "center",
+          background: "#f6faf7",
+          color: "#14532d",
+        }}
+      >
+        Loading...
+      </main>
+    );
+  }
+
+  if (!user) return <Login onAuth={setUser} />;
+
+  return (
+    <Dashboard
+      key={user.email}
+      user={user}
+      onLogout={() => clearSession()}
+    />
+  );
 }
 
 export default App;
