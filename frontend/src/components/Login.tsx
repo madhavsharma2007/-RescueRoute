@@ -86,8 +86,6 @@ const authErrorMessages: Record<string, string> = {
   "auth/popup-blocked":
     "Your browser blocked the Google sign-in popup. Allow popups for this site and try again.",
   "auth/popup-closed-by-user": "Google sign-in was cancelled before it finished.",
-  "auth/unauthorized-domain":
-    "This domain is not authorized for Firebase Authentication. Add localhost in Firebase Authentication settings.",
   "auth/too-many-requests": "Too many attempts. Please wait a moment and try again.",
   "auth/weak-password": "Choose a stronger password with at least 6 characters.",
   "auth/user-disabled": "This account has been disabled. Contact your administrator.",
@@ -97,6 +95,9 @@ const authErrorMessages: Record<string, string> = {
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof FirebaseError) {
+    if (error.code === "auth/unauthorized-domain") {
+      return `This domain (${window.location.hostname}) is not authorized for Firebase Authentication. Add it in Firebase Console > Authentication > Settings > Authorized domains.`;
+    }
     return authErrorMessages[error.code] ?? error.message;
   }
   if (error instanceof Error) return error.message;
